@@ -1,0 +1,84 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Direct Assessment Entry</title><style>
+body{font:16px/1.5 system-ui,Segoe UI,Arial,sans-serif;color:#16242c;background:#f5f7f8;margin:0;padding:16px}
+main{max-width:860px;margin:0 auto;background:#fff;border:1px solid #d3dce1;border-radius:8px;padding:18px}
+h1{font-size:21px;margin:0 0 6px}h2{font-size:17px;margin:22px 0 6px}p{margin:6px 0}.muted{color:#566872;font-size:14px}
+label{display:block;margin:10px 0 4px;font-weight:600}
+input[type=text],input[type=password],input[type=number],select,textarea{font:16px system-ui,Arial,sans-serif;padding:8px;border:1px solid #9fb0b8;border-radius:6px;width:100%;max-width:340px;box-sizing:border-box}
+#course{max-width:100%}textarea{max-width:100%;min-height:60px}input[type=number]{max-width:110px}
+button{font:600 16px system-ui,Arial,sans-serif;background:#0b6b74;color:#fff;border:0;border-radius:6px;padding:10px 18px;margin:14px 8px 0 0;cursor:pointer}
+button.sec{background:#fff;color:#0b6b74;border:1px solid #0b6b74}button:disabled{opacity:.5}
+.roles label{display:inline-flex;gap:6px;align-items:center;font-weight:400;margin-right:18px}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;margin-top:8px}th,td{border:1px solid #d3dce1;padding:7px 8px;text-align:left;vertical-align:top}
+th{background:#eef3f5;font-size:14px}td.n{text-align:center;white-space:nowrap}
+.err{background:#f5c9c6;color:#7a1c14;border-radius:6px;padding:8px 12px;margin-top:12px}.ok{background:#c9e6cf;color:#14522a;border-radius:6px;padding:8px 12px;margin-top:12px}
+.chip{display:inline-block;font-size:13px;font-weight:600;padding:2px 9px;border-radius:999px;background:#e6ebee}.chip.good{background:#c9e6cf;color:#14522a}.chip.warn{background:#fbe7a6;color:#6a4a00}
+</style></head><body><main id="m"><p class="muted">Loading…</p></main><script>
+var API="https://script.google.com/macros/s/AKfycbyvbtloUEEX7wKBw7FJbMcDPWoZ5ppqKIyk0L8n00sSQ2XXBnnHmjgu69I297Vla-k/exec",LIST=[],cred={},V=null,ROLE="instructor",msg="",okmsg="",editing=null;
+function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[c];});}
+function $(i){return document.getElementById(i);}
+function call(fn,args,ok){fetch(API,{method:"POST",credentials:"omit",redirect:"follow",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({fn:fn,args:args})})
+  .then(function(r){return r.json();}).then(ok,function(){msg="The system could not be reached. Check your connection and try again.";okmsg="";V?view():login();});}
+function show(h){$("m").innerHTML=h;}
+function banner(){return (msg?"<p class=err>"+esc(msg)+"</p>":"")+(okmsg?"<p class=ok>"+esc(okmsg)+"</p>":"");}
+
+/* ---------- sign-in ---------- */
+function login(){
+  var deps=[],seen={};LIST.forEach(function(c){if(!seen[c.dept]){seen[c.dept]=1;deps.push(c);}});
+  var d=cred.dept||(deps[0]||{}).dept,courses=LIST.filter(function(c){return c.dept===d;});
+  var c=LIST.filter(function(x){return x.course===cred.course&&x.dept===d;})[0]||courses[0]||{sections:[]};
+  show("<h1>Direct assessment entry</h1><p>For instructors and course coordinators. Enter the Student Outcome attainment of your section from the direct assessments of the course.</p>"+
+   "<div class=roles><label><input type=radio name=role value=instructor "+(ROLE==="instructor"?"checked":"")+" onchange=\"setRole(this.value)\"> Instructor (one section)</label>"+
+   "<label><input type=radio name=role value=coordinator "+(ROLE==="coordinator"?"checked":"")+" onchange=\"setRole(this.value)\"> Course coordinator (all sections)</label></div>"+
+   "<label for=dep>Department</label><select id=dep onchange=\"pick()\">"+deps.map(function(x){return "<option value=\""+esc(x.dept)+"\" "+(x.dept===d?"selected":"")+">"+esc(x.deptName)+"</option>";}).join("")+"</select>"+
+   "<label for=course>Course</label><select id=course onchange=\"pick()\">"+courses.map(function(x){return "<option value=\""+esc(x.course)+"\" "+(x.course===c.course?"selected":"")+">"+esc(x.course+" "+x.title)+"</option>";}).join("")+"</select>"+
+   (ROLE==="instructor"?"<label for=sec>Section</label><select id=sec>"+c.sections.map(function(x){return "<option "+(x===cred.section?"selected":"")+">"+esc(x)+"</option>";}).join("")+"</select>":"")+
+   "<label for=pin>"+(ROLE==="instructor"?"Instructor PIN of the section":"Coordinator PIN of the course")+"</label><input type=password id=pin inputmode=numeric autocomplete=off>"+
+   banner()+"<div><button id=go onclick=\"enter()\">Sign in</button></div>"+
+   "<p class=muted>The PIN is sent to you by the accreditation committee. It is different from the PIN students use.</p>");}
+function keep(){if($("dep"))cred.dept=$("dep").value;if($("course"))cred.course=$("course").value;if($("sec"))cred.section=$("sec").value;}
+function pick(){var d=cred.dept;keep();if(d!==cred.dept)cred.course="";msg="";login();}
+function setRole(r){keep();ROLE=r;msg="";login();}
+function enter(){keep();cred.pin=$("pin").value.trim();cred.section=ROLE==="instructor"?cred.section:"";$("go").disabled=true;
+  call("staffSignIn",[ROLE,cred.course,cred.section,cred.pin],function(r){if(r.ok){V=r.view;msg="";okmsg="";editing=ROLE==="instructor"?V.sections[0].section:null;view();}else{msg=r.error;login();}});}
+function leave(){V=null;cred.pin="";msg="";okmsg="";editing=null;login();}
+
+/* ---------- entry and review ---------- */
+function pct(e){return e&&e.n>0?(Math.round(1000*e.m/e.n)/10)+"%":"";}
+function chip(s){return "<span class=\"chip "+(s==="Confirmed"?"good":s==="Not entered"?"warn":"")+"\">"+esc(s)+"</span>";}
+function view(){
+  var h="<h1>"+esc(V.course+" "+V.title)+"</h1><p class=muted>Signed in as "+(ROLE==="coordinator"?"course coordinator":"instructor of section "+esc(cred.section))+". <a href=\"#\" onclick=\"leave();return false\">Sign out</a></p>";
+  if(V.closed)h+="<p class=err>Direct assessment entry is closed. The figures below can be read but not changed.</p>";
+  if(ROLE==="coordinator"){
+    var all=V.sections.every(function(s){return s.status!=="Not entered";}),conf=all&&V.sections.every(function(s){return s.status==="Confirmed";});
+    h+="<h2>Sections of this course</h2><div class=scroll><table><tr><th>Section</th><th>Instructor</th>"+V.sos.map(function(o){return "<th>SO-"+o.k+"</th>";}).join("")+"<th>Status</th><th></th></tr>"+
+      V.sections.map(function(s){return "<tr><td>"+esc(s.section)+"</td><td>"+esc(s.instructor)+"</td>"+V.sos.map(function(o){return "<td class=n>"+pct(s.entries[o.k])+"</td>";}).join("")+
+        "<td>"+chip(s.status)+"</td><td><button class=sec style=\"margin:0\" onclick=\"edit('"+esc(s.section)+"')\" "+(V.closed?"disabled":"")+">"+(s.status==="Not entered"?"Enter":"Edit")+"</button></td></tr>";}).join("")+"</table></div>"+
+      "<p class=muted>Each figure is the share of assessed students who met the target for that Student Outcome.</p>";
+    if(!editing)h+=banner()+"<div>"+(conf?"<button class=sec onclick=\"confirmCourse(false)\" "+(V.closed?"disabled":"")+">Reopen the course for changes</button>"
+      :"<button onclick=\"confirmCourse(true)\" "+(V.closed||!all?"disabled":"")+">Confirm the course</button>")+"</div>"+
+      (all?"":"<p class=muted>The course can be confirmed once every section has been entered.</p>");
+  }
+  if(editing)h+=form(V.sections.filter(function(s){return s.section===editing;})[0]);
+  show(h);}
+function form(s){
+  var locked=V.closed||(ROLE==="instructor"&&s.status==="Confirmed");
+  return "<h2>Section "+esc(s.section)+": direct assessment "+chip(s.status)+"</h2>"+
+   "<p>For each Student Outcome, enter how many students of this section were assessed and how many of them met the target. Leave a row empty if the outcome was not assessed in this section. Students on the list: "+s.enrolled+".</p>"+
+   "<div class=scroll><table><tr><th>Student Outcome</th><th>Students assessed</th><th>Students who met the target</th><th>Attainment</th></tr>"+
+   V.sos.map(function(o){var e=s.entries[o.k]||{};return "<tr><td><b>SO-"+o.k+"</b> "+esc(o.text)+"</td>"+
+     "<td><input type=number min=0 max=1000 id=n"+o.k+" value=\""+(e.n||"")+"\" oninput=\"calc("+o.k+")\" "+(locked?"disabled":"")+"></td>"+
+     "<td><input type=number min=0 max=1000 id=m"+o.k+" value=\""+(e.n?e.m:"")+"\" oninput=\"calc("+o.k+")\" "+(locked?"disabled":"")+"></td>"+
+     "<td class=n id=p"+o.k+">"+pct(e)+"</td></tr>";}).join("")+"</table></div>"+
+   "<label for=note>Note for the coordinator and the committee (optional)</label><textarea id=note "+(locked?"disabled":"")+">"+esc(s.note)+"</textarea>"+
+   (ROLE==="instructor"&&s.status==="Confirmed"?"<p class=muted>The coordinator has confirmed this course. To change your entry, ask the coordinator to reopen it.</p>":"")+
+   banner()+"<div><button id=save onclick=\"save()\" "+(locked?"disabled":"")+">"+(s.status==="Not entered"?"Submit":"Save changes")+"</button>"+
+   (ROLE==="coordinator"?"<button class=sec onclick=\"edit(null)\">Back to all sections</button>":"")+"</div>";}
+function calc(k){var n=+$("n"+k).value,m=+$("m"+k).value;$("p"+k).textContent=n>0&&$("m"+k).value!==""?pct({n:n,m:Math.min(m,n)}):"";}
+function edit(sec){editing=sec;msg="";okmsg="";view();}
+function save(){var e={};V.sos.forEach(function(o){e[o.k]={n:$("n"+o.k).value===""?"":+$("n"+o.k).value,m:$("m"+o.k).value===""?"":+$("m"+o.k).value};});
+  var note=$("note").value,sec=editing;$("save").disabled=true;
+  call("staffSave",[ROLE,cred.course,sec,cred.pin,e,note],function(r){if(r.ok){V=r.view;msg="";okmsg="Saved. Section "+sec+" is recorded.";if(ROLE==="coordinator")editing=null;}
+    else{msg=r.error;okmsg="";V.sections.forEach(function(s){if(s.section===sec){s.entries=e;s.note=note;}});}view();});}
+function confirmCourse(yes){call("staffConfirm",[cred.course,cred.pin,yes],function(r){if(r.ok){V=r.view;msg="";okmsg=yes?"The course is confirmed. Instructors can no longer change their entries.":"The course is reopened for changes.";}else{msg=r.error;okmsg="";}view();});}
+call("staffList",[],function(l){LIST=l||[];if(!LIST.length){show("<h1>Direct assessment entry</h1><p>No courses are available at the moment.</p>");return;}login();});
+</script></body></html>
